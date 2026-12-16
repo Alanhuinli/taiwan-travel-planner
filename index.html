@@ -26,6 +26,12 @@ label{font-weight:700}select{width:100%;padding:14px;font-size:1.05rem;border-ra
 .itin-item{display:flex;align-items:center;gap:10px;background:#f0f7f9;border-radius:14px;padding:12px 14px;margin:10px 0;flex-wrap:wrap}
 .itin-item b{flex:1;min-width:140px}.icon-btn{border:0;background:#d9e8ec;border-radius:10px;padding:10px 14px;font-size:1rem;cursor:pointer;min-height:44px}
 .summary{background:#fff4e6;border-radius:14px;padding:16px;font-size:1.05rem}
+.daycard{background:#f6fbfc;border:2px solid #d9e8ec;border-radius:16px;padding:16px;margin:14px 0}
+.daycard h4{margin:0 0 10px;font-size:1.25rem;color:#0b7285}
+.dayspots{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.dayspot{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.07)}
+.dayspot img{width:100%;height:120px;object-fit:cover;display:block}
+.dayspot div{padding:10px 12px}
 footer{text-align:center;color:#627d98;padding:30px 16px;font-size:.9rem}
 @media print{header,.filters,.card .btn,.controls .btn,.icon-btn{display:none}body{background:#fff}}
 </style>
@@ -52,9 +58,16 @@ footer{text-align:center;color:#627d98;padding:30px 16px;font-size:.9rem}
 </div>
 <div id="itinerary"></div>
 <div class="summary" id="summary"></div>
-<h3>每日行程建議</h3>
+<h3>每日行程建議（線上顯示）</h3>
 <div id="daily"></div>
-<button class="btn" onclick="downloadItinerary()">下載行程</button>
+<div id="sharebox" style="background:#e3fafc;border-radius:14px;padding:16px;margin:16px 0">
+<b>分享我的行程</b>
+<p style="margin:6px 0">規劃好的行程會直接顯示在這個網頁上。複製下面的專屬連結傳給朋友，對方打開連結就能在網路上看到你的完整行程，不用下載檔案。</p>
+<input id="shareurl" readonly style="width:100%;padding:14px;font-size:1rem;border-radius:12px;border:2px solid #0b7285" onclick="this.select()">
+<button class="btn" onclick="copyShare()">複製行程分享連結</button>
+<span id="copied" style="font-weight:700;color:#0b7285"></span>
+</div>
+<button class="btn secondary" onclick="downloadItinerary()">下載行程（備用）</button>
 <button class="btn secondary" onclick="window.print()">列印行程</button>
 <button class="btn secondary" onclick="clearAll()">清空行程</button>
 </section>
@@ -105,13 +118,37 @@ function renderPlanner(){
  document.getElementById("summary").innerHTML=`<b>預算估算：</b>${days} 天 × ${people} 人，住宿餐飲交通約 NT$${base.toLocaleString()}，景點花費約 NT$${spotCost.toLocaleString()}，<b>總計約 NT$${(base+spotCost).toLocaleString()}</b>（每人約 NT$${Math.round((base+spotCost)/people).toLocaleString()}）`;
  let daily=Array.from({length:days},()=>[]);
  spots.forEach((s,i)=>daily[i%days].push(s));
- document.getElementById("daily").innerHTML=daily.map((d,i)=>`<p><b>第 ${i+1} 天：</b>${d.length?d.map(s=>`${s.name}（${s.hours}小時）`).join(" → "):"自由活動／彈性安排"}</p>`).join("");
+ document.getElementById("daily").innerHTML=daily.map((d,i)=>`<div class="daycard"><h4>第 ${i+1} 天</h4>${d.length?`<div class="dayspots">${d.map(s=>`<div class="dayspot"><img src="${s.img}" alt="${s.name}"><div><b>${s.name}</b><br>${s.region}｜停留 ${s.hours} 小時<br><span class="meta">${s.desc}</span></div></div>`).join("")}</div>`:"<p>自由活動／彈性安排</p>"}</div>`).join("");
+ updateShare(days,people);
 }
 function downloadItinerary(){
  const days=document.getElementById("days").value,people=document.getElementById("people").value;
  const text=`我的台灣行程（${days}天，${people}人）\n`+document.getElementById("daily").innerText+"\n"+document.getElementById("summary").innerText;
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/plain;charset=utf-8"}));a.download="taiwan-itinerary.txt";a.click();
 }
+function updateShare(days,people){
+ const budget=document.getElementById("budget").value;
+ const q=new URLSearchParams({trip:itinerary.join(","),days:days,people:people,budget:budget});
+ const url=location.origin+location.pathname+"?"+q.toString()+"#planner";
+ document.getElementById("shareurl").value=itinerary.length?url:"先加入景點，這裡會產生你的行程分享連結";
+ if(itinerary.length)history.replaceState(null,"","?"+q.toString()+"#planner");
+}
+function copyShare(){
+ const el=document.getElementById("shareurl");el.select();
+ const done=()=>document.getElementById("copied").textContent="已複製 ✓ 傳給朋友就能線上看行程";
+ if(navigator.clipboard&&itinerary.length){navigator.clipboard.writeText(el.value).then(done).catch(()=>{document.execCommand("copy");done()})}
+ else{document.execCommand("copy");done()}
+}
+(function loadFromUrl(){
+ const q=new URLSearchParams(location.search);
+ if(q.get("trip")){
+  itinerary=q.get("trip").split(",").filter(id=>SPOTS.some(s=>s.id===id));
+  if(q.get("days"))document.getElementById("days").value=q.get("days");
+  if(q.get("people"))document.getElementById("people").value=q.get("people");
+  if(q.get("budget"))document.getElementById("budget").value=q.get("budget");
+  save();
+ }
+})();
 ["days","people","budget"].forEach(id=>document.getElementById(id).addEventListener("change",renderPlanner));
 renderFilters();renderSpots();renderPlanner();
 </script>
