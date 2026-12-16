@@ -107,6 +107,21 @@ footer{text-align:center;color:#627d98;padding:30px 16px;font-size:.9rem}
 <button class="btn secondary" onclick="window.print()">列印行程</button>
 <button class="btn secondary" onclick="clearAll()">清空行程</button>
 </section>
+
+<section class="planner" id="userdata">
+<h2 style="font-size:1.8rem;margin-top:0">用戶資料登記</h2>
+<p>規劃好行程後，點下方按鈕留下姓名、Email、手機與行程內容。資料會送到管理者後台，管理者可查看、統計、匯出並聯繫你。</p>
+<button class="btn secondary" onclick="copyItineraryText()">複製我的行程內容</button>
+<a class="btn" href="https://docs.google.com/forms/d/e/1FAIpQLSfwdhTiO1O9ImNBkzPv8xn-sD5au2D9HD1yQBzeM617O_HoHg/viewform" target="_blank" rel="noopener">填寫用戶資料與行程登記</a>
+<span id="itinCopied" style="font-weight:700;color:#0b7285"></span>
+<p class="meta">小提醒：先點「複製我的行程內容」，再到登記表單貼上「規劃的景點行程」欄位即可。</p>
+</section>
+<section class="planner" id="admin">
+<h2 style="font-size:1.8rem;margin-top:0">管理者後台</h2>
+<p>後台使用 Google Forms 管理用戶資料，只有網站管理者的 Google 帳號登入後才能查看，訪客看不到其他用戶資料。</p>
+<a class="btn" href="https://docs.google.com/forms/d/1euKBvZ35L0zF1ApuQlh00pPTP4FF6xOv_1gyGu7iiGg/edit" target="_blank" rel="noopener">開啟用戶資料後台</a>
+<p class="meta">進入後台後點上方「回覆」分頁：可看用戶總數、每位用戶的姓名／Email／手機／行程／天數／人數／預算、統計圖表，也可連結 Google 試算表匯出管理。</p>
+</section>
 </main>
 <footer>台灣之美行程規劃｜圖片為真實照片，來源連結標示於各景點卡片下方，版權屬原作者。預算為估算，實際費用依交通、住宿與季節而定。</footer>
 <script>
@@ -207,6 +222,12 @@ function renderCustom(){
   return[k,v,label];
  }).sort((a,b)=>b[1]-a[1]);
  bars("customChart",rows);
+}
+
+function copyItineraryText(){
+ const text=document.getElementById("daily").innerText+"\n"+document.getElementById("summary").innerText+"\n分享連結："+document.getElementById("shareurl").value;
+ const done=()=>document.getElementById("itinCopied").textContent="行程已複製 ✓ 到登記表單貼上即可";
+ if(navigator.clipboard){navigator.clipboard.writeText(text).then(done).catch(done)}else{done()}
 }
 function downloadItinerary(){
  const days=document.getElementById("days").value,people=document.getElementById("people").value;
