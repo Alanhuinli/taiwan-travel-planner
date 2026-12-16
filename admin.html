@@ -22,10 +22,27 @@ th{background:#e3fafc}td.hot{background:#fff4e6;font-weight:700;text-align:cente
 textarea{width:100%;min-height:110px;padding:12px;border-radius:12px;border:2px solid #bcccdc;font-size:1rem}
 input[type=text]{width:100%;padding:13px;border-radius:12px;border:2px solid #bcccdc;font-size:1rem;min-height:52px}
 .meta{color:#486581}.scroll{overflow-x:auto}
+
+#loginGate{position:fixed;inset:0;background:#0b7285;display:flex;align-items:center;justify-content:center;z-index:99;padding:20px}
+.login-card{background:#fff;border-radius:20px;padding:30px;max-width:420px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.login-card input{width:100%;padding:15px;font-size:1.1rem;border-radius:12px;border:2px solid #bcccdc;margin:10px 0;min-height:56px}
+#logoutBtn{position:fixed;top:14px;right:14px;z-index:50}
 </style>
 </head>
 <body>
-<main>
+<div id="loginGate">
+ <div class="login-card">
+  <h2 style="margin-top:0;color:#0b7285">後台管理登入</h2>
+  <p class="meta" id="loginHint">請輸入管理者密碼</p>
+  <input type="password" id="adminPw" placeholder="管理者密碼" autocomplete="current-password">
+  <input type="password" id="adminPw2" placeholder="再次輸入密碼（首次設定）" style="display:none" autocomplete="new-password">
+  <button class="btn" style="width:100%" onclick="doLogin()" id="loginBtn">登入後台</button>
+  <p id="loginMsg" style="color:#c92a2a;font-weight:700"></p>
+  <p class="meta" style="font-size:.85rem">首次使用請自行設定管理者密碼，密碼只存在這台裝置。用戶原始資料另外受 Google 帳號保護。</p>
+ </div>
+</div>
+<button class="btn secondary" id="logoutBtn" onclick="doLogout()" style="display:none">登出</button>
+<main id="adminMain" style="display:none">
 <p><a href="index.html">← 回網站首頁</a></p>
 <h1>用戶資料後台儀表板</h1>
 <p>用戶在網站登記的資料會進入 Google Forms 後台。把後台匯出的 CSV 貼上或上傳到這裡，儀表板會自動做 KPI、圖表與交叉分析；資料只在你的瀏覽器處理，不會上傳到其他地方。</p>
@@ -128,6 +145,48 @@ function loadDemo(){
  document.getElementById("status").textContent="目前顯示示範資料（非真實用戶）";
  render();
 }
+
+async function hashPw(s){
+ const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
+ return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+function gateInit(){
+ const has=localStorage.getItem("tw-admin-pw");
+ if(!has){
+  document.getElementById("loginHint").textContent="首次使用：請設定管理者密碼";
+  document.getElementById("adminPw2").style.display="block";
+  document.getElementById("loginBtn").textContent="設定密碼並登入";
+ }
+ if(sessionStorage.getItem("tw-admin-login")==="1")showAdmin();
+}
+async function doLogin(){
+ const pw=document.getElementById("adminPw").value;
+ const msg=document.getElementById("loginMsg");
+ if(!pw){msg.textContent="請輸入密碼";return}
+ const saved=localStorage.getItem("tw-admin-pw");
+ if(!saved){
+  if(pw.length<6){msg.textContent="密碼至少 6 個字元";return}
+  if(pw!==document.getElementById("adminPw2").value){msg.textContent="兩次密碼不一致";return}
+  localStorage.setItem("tw-admin-pw",await hashPw(pw));
+ }else if(await hashPw(pw)!==saved){msg.textContent="密碼錯誤，請再試一次";return}
+ sessionStorage.setItem("tw-admin-login","1");
+ showAdmin();
+}
+function showAdmin(){
+ document.getElementById("loginGate").style.display="none";
+ document.getElementById("adminMain").style.display="block";
+ document.getElementById("logoutBtn").style.display="block";
+}
+function doLogout(){
+ sessionStorage.removeItem("tw-admin-login");
+ document.getElementById("adminPw").value="";
+ document.getElementById("loginGate").style.display="flex";
+ document.getElementById("adminMain").style.display="none";
+ document.getElementById("logoutBtn").style.display="none";
+ document.getElementById("loginMsg").textContent="";
+}
+document.getElementById("adminPw").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin()});
+gateInit();
 render();
 </script>
 </body>
