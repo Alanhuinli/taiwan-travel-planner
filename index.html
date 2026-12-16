@@ -32,6 +32,17 @@ label{font-weight:700}select{width:100%;padding:14px;font-size:1.05rem;border-ra
 .dayspot{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.07)}
 .dayspot img{width:100%;height:120px;object-fit:cover;display:block}
 .dayspot div{padding:10px 12px}
+.dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:18px 0}
+.panel{background:#fff;border-radius:18px;padding:18px;box-shadow:0 4px 18px rgba(0,0,0,.08)}
+.panel h3{margin:0 0 12px;color:#0b7285}
+.bar-row{display:grid;grid-template-columns:86px 1fr 64px;gap:8px;align-items:center;margin:8px 0;font-size:.95rem}
+.bar{height:20px;background:#e3fafc;border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;background:#0b7285;border-radius:999px}
+.bar.orange i{background:#ff7a45}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:16px 0}
+.kpi{background:#0b7285;color:#fff;border-radius:16px;padding:16px;text-align:center}.kpi b{display:block;font-size:1.7rem}
+table.cross{width:100%;border-collapse:collapse;font-size:.95rem}table.cross th,table.cross td{border:1px solid #d9e8ec;padding:10px;text-align:center}
+table.cross th{background:#e3fafc}table.cross td.hot{background:#fff4e6;font-weight:700;cursor:pointer}
+select.dashsel{width:100%;padding:12px;border-radius:12px;border:2px solid #bcccdc;font-size:1rem;min-height:50px}
 footer{text-align:center;color:#627d98;padding:30px 16px;font-size:.9rem}
 @media print{header,.filters,.card .btn,.controls .btn,.icon-btn{display:none}body{background:#fff}}
 </style>
@@ -48,6 +59,31 @@ footer{text-align:center;color:#627d98;padding:30px 16px;font-size:.9rem}
 <div class="filters" id="filters"></div>
 <div class="grid" id="grid"></div>
 
+
+<section id="dashboard">
+<h2 style="text-align:center;font-size:2rem">旅遊資料儀表板｜交叉分析</h2>
+<p style="text-align:center">點選地區、主題或交叉表儲存格，下方景點、圖表與行程規劃會同步更新，方便比較花費、停留時間與分布。</p>
+<div class="kpis" id="kpis"></div>
+<div class="dash">
+<div class="panel"><h3>依地區分析（景點數／平均花費）</h3><div id="byRegion"></div></div>
+<div class="panel"><h3>依主題分析（景點數／平均停留）</h3><div id="byTheme"></div></div>
+<div class="panel"><h3>景點花費 vs 停留時間</h3><div id="scatter"></div><p class="meta">右上＝花費高、停留久；左下＝輕鬆省錢。點圓點可加入行程。</p></div>
+<div class="panel"><h3>我的行程預算組成</h3><div id="budgetChart"></div></div>
+</div>
+<div class="panel">
+<h3>交叉分析表：地區 × 主題（數字＝景點數，點儲存格篩選）</h3>
+<div id="crossTable"></div>
+<p class="meta" id="crossNote"></p>
+</div>
+<div class="panel" style="margin-top:18px">
+<h3>自訂交叉比較</h3>
+<div class="controls">
+<label>比較維度<select class="dashsel" id="dim"><option value="region">地區</option><option value="theme">主題</option></select></label>
+<label>指標<select class="dashsel" id="metric"><option value="cost">平均景點花費</option><option value="hours">平均停留小時</option><option value="count">景點數量</option><option value="value">性價比（小時/千元）</option></select></label>
+</div>
+<div id="customChart"></div>
+</div>
+</section>
 <section class="planner" id="planner">
 <h2 style="font-size:1.8rem;margin-top:0">我的台灣行程規劃器</h2>
 <p>點景點卡片的「加入行程」，再選天數、人數與預算等級，網站會自動估算總預算並產生每日行程建議。行程會保存在這台裝置。</p>
@@ -101,10 +137,10 @@ function renderSpots(){
  </div></article>`).join("");
 }
 function save(){localStorage.setItem("tw-itinerary",JSON.stringify(itinerary))}
-function addSpot(id){if(!itinerary.includes(id))itinerary.push(id);save();renderSpots();renderPlanner();document.getElementById("planner").scrollIntoView({behavior:"smooth"})}
-function move(i,d){const j=i+d;if(j<0||j>=itinerary.length)return;[itinerary[i],itinerary[j]]=[itinerary[j],itinerary[i]];save();renderPlanner()}
-function removeSpot(i){itinerary.splice(i,1);save();renderSpots();renderPlanner()}
-function clearAll(){itinerary=[];save();renderSpots();renderPlanner()}
+function addSpot(id){if(!itinerary.includes(id))itinerary.push(id);save();renderSpots();renderPlanner();renderDashboard();document.getElementById("planner").scrollIntoView({behavior:"smooth"})}
+function move(i,d){const j=i+d;if(j<0||j>=itinerary.length)return;[itinerary[i],itinerary[j]]=[itinerary[j],itinerary[i]];save();renderPlanner();renderDashboard()}
+function removeSpot(i){itinerary.splice(i,1);save();renderSpots();renderPlanner();renderDashboard()}
+function clearAll(){itinerary=[];save();renderSpots();renderPlanner();renderDashboard()}
 function renderPlanner(){
  const days=+document.getElementById("days").value,people=+document.getElementById("people").value,perDay=+document.getElementById("budget").value;
  const spots=itinerary.map(id=>SPOTS.find(s=>s.id===id)).filter(Boolean);
@@ -120,6 +156,57 @@ function renderPlanner(){
  spots.forEach((s,i)=>daily[i%days].push(s));
  document.getElementById("daily").innerHTML=daily.map((d,i)=>`<div class="daycard"><h4>第 ${i+1} 天</h4>${d.length?`<div class="dayspots">${d.map(s=>`<div class="dayspot"><img src="${s.img}" alt="${s.name}"><div><b>${s.name}</b><br>${s.region}｜停留 ${s.hours} 小時<br><span class="meta">${s.desc}</span></div></div>`).join("")}</div>`:"<p>自由活動／彈性安排</p>"}</div>`).join("");
  updateShare(days,people);
+}
+
+function agg(list,key){const m={};list.forEach(s=>{const k=s[key];m[k]=m[k]||[];m[k].push(s)});return m}
+function bars(el,rows,orange){
+ const max=Math.max(1,...rows.map(r=>r[1]));
+ document.getElementById(el).innerHTML=rows.map(r=>`<div class="bar-row"><span>${r[0]}</span><span class="bar ${orange?'orange':''}"><i style="width:${Math.round(r[1]/max*100)}%"></i></span><span>${r[2]}</span></div>`).join("");
+}
+function renderDashboard(){
+ const days=+document.getElementById("days").value,people=+document.getElementById("people").value,perDay=+document.getElementById("budget").value;
+ const mine=itinerary.map(id=>SPOTS.find(s=>s.id===id)).filter(Boolean);
+ const spotCost=mine.reduce((a,s)=>a+s.cost,0)*people, base=perDay*days*people;
+ document.getElementById("kpis").innerHTML=[
+  [SPOTS.length+" 個","精選景點"],[mine.length+" 個","已加入行程"],
+  [mine.reduce((a,s)=>a+s.hours,0)+" 小時","行程總停留"],
+  ["NT$"+(base+spotCost).toLocaleString(),"預估總預算"],
+  ["NT$"+Math.round((base+spotCost)/people).toLocaleString(),"每人預算"]
+ ].map(x=>`<div class="kpi"><b>${x[0]}</b>${x[1]}</div>`).join("");
+ const regions=["北部","中部","南部","東部"],themes=["自然","老街","城市","海島"];
+ bars("byRegion",regions.map(r=>{const l=SPOTS.filter(s=>s.region===r);return[r,l.length,l.length+"個・NT$"+Math.round(l.reduce((a,s)=>a+s.cost,0)/Math.max(1,l.length))]}));
+ bars("byTheme",themes.map(t=>{const l=SPOTS.filter(s=>s.theme===t);return[t,l.length,l.length+"個・"+(l.reduce((a,s)=>a+s.hours,0)/Math.max(1,l.length)).toFixed(1)+"小時"]}),true);
+ // scatter svg
+ const W=320,H=220,maxC=1300,maxH=9;
+ document.getElementById("scatter").innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="width:100%">
+ <line x1="35" y1="${H-25}" x2="${W-10}" y2="${H-25}" stroke="#bcccdc"/><line x1="35" y1="10" x2="35" y2="${H-25}" stroke="#bcccdc"/>
+ <text x="${W-90}" y="${H-5}" font-size="11">花費 NT$ →</text><text x="2" y="16" font-size="11">小時</text>
+ ${SPOTS.map(s=>{const x=35+s.cost/maxC*(W-55),y=H-25-s.hours/maxH*(H-45);return `<circle cx="${x}" cy="${y}" r="9" fill="${itinerary.includes(s.id)?'#ff7a45':'#0b7285'}" opacity=".85" onclick="addSpot('${s.id}')" style="cursor:pointer"><title>${s.name}</title></circle><text x="${x+11}" y="${y+4}" font-size="11">${s.name}</text>`}).join("")}
+ </svg>`;
+ bars("budgetChart",[["住宿餐飲交通",base,"NT$"+base.toLocaleString()],["景點花費",spotCost,"NT$"+spotCost.toLocaleString()]],true);
+ // cross table
+ document.getElementById("crossTable").innerHTML=`<table class="cross"><tr><th>地區＼主題</th>${themes.map(t=>`<th>${t}</th>`).join("")}<th>合計</th></tr>
+ ${regions.map(r=>`<tr><th>${r}</th>${themes.map(t=>{const n=SPOTS.filter(s=>s.region===r&&s.theme===t).length;return `<td class="${n?'hot':''}" onclick="crossFilter('${r}','${t}')">${n||"—"}</td>`}).join("")}<td><b>${SPOTS.filter(s=>s.region===r).length}</b></td></tr>`).join("")}
+ <tr><th>合計</th>${themes.map(t=>`<td><b>${SPOTS.filter(s=>s.theme===t).length}</b></td>`).join("")}<td><b>${SPOTS.length}</b></td></tr></table>`;
+ document.getElementById("crossNote").textContent="目前篩選："+filter+"。點有數字的儲存格，會用該主題篩選下方景點並捲動到景點區。";
+ renderCustom();
+}
+function crossFilter(region,theme){
+ filter=theme;renderFilters();renderSpots();renderDashboard();
+ document.getElementById("spots").scrollIntoView({behavior:"smooth"});
+}
+function renderCustom(){
+ const dim=document.getElementById("dim").value,metric=document.getElementById("metric").value;
+ const groups=agg(SPOTS,dim);
+ const rows=Object.entries(groups).map(([k,l])=>{
+  let v,label;
+  if(metric==="cost"){v=l.reduce((a,s)=>a+s.cost,0)/l.length;label="NT$"+Math.round(v)}
+  else if(metric==="hours"){v=l.reduce((a,s)=>a+s.hours,0)/l.length;label=v.toFixed(1)+"小時"}
+  else if(metric==="count"){v=l.length;label=v+"個"}
+  else{v=l.reduce((a,s)=>a+s.hours,0)/(l.reduce((a,s)=>a+s.cost,0)/1000);label=v.toFixed(1)+" 小時/千元"}
+  return[k,v,label];
+ }).sort((a,b)=>b[1]-a[1]);
+ bars("customChart",rows);
 }
 function downloadItinerary(){
  const days=document.getElementById("days").value,people=document.getElementById("people").value;
@@ -149,8 +236,9 @@ function copyShare(){
   save();
  }
 })();
-["days","people","budget"].forEach(id=>document.getElementById(id).addEventListener("change",renderPlanner));
-renderFilters();renderSpots();renderPlanner();
+["days","people","budget"].forEach(id=>document.getElementById(id).addEventListener("change",()=>{renderPlanner();renderDashboard()}));
+["dim","metric"].forEach(id=>document.getElementById(id).addEventListener("change",renderCustom));
+renderFilters();renderSpots();renderPlanner();renderDashboard();
 </script>
 </body>
 </html>
