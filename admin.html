@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用戶資料後台儀表板｜台灣旅遊行程規劃</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#14323f;background:#f6fbfc;line-height:1.6}
+main{max-width:1180px;margin:auto;padding:24px 16px 60px}
+h1{font-size:2rem;margin:8px 0}.btn{display:inline-block;background:#ff7a45;color:#fff;border:0;border-radius:999px;padding:14px 26px;font-size:1.05rem;font-weight:700;cursor:pointer;text-decoration:none;margin:6px 4px;min-height:52px}
+.btn.secondary{background:#0b7285}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:18px 0}
+.kpi{background:#0b7285;color:#fff;border-radius:16px;padding:16px;text-align:center}.kpi b{display:block;font-size:1.8rem}
+.dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px;margin:18px 0}
+.panel{background:#fff;border-radius:18px;padding:18px;box-shadow:0 4px 18px rgba(0,0,0,.08);margin-bottom:18px}
+.panel h3{margin:0 0 12px;color:#0b7285}
+.bar-row{display:grid;grid-template-columns:96px 1fr 70px;gap:8px;align-items:center;margin:8px 0;font-size:.95rem}
+.bar{height:20px;background:#e3fafc;border-radius:999px;overflow:hidden}.bar i{display:block;height:100%;background:#0b7285}
+.bar.orange i{background:#ff7a45}
+table{width:100%;border-collapse:collapse;font-size:.95rem}th,td{border:1px solid #d9e8ec;padding:9px;text-align:left;vertical-align:top}
+th{background:#e3fafc}td.hot{background:#fff4e6;font-weight:700;text-align:center}td.c,th.c{text-align:center}
+textarea{width:100%;min-height:110px;padding:12px;border-radius:12px;border:2px solid #bcccdc;font-size:1rem}
+input[type=text]{width:100%;padding:13px;border-radius:12px;border:2px solid #bcccdc;font-size:1rem;min-height:52px}
+.meta{color:#486581}.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<p><a href="index.html">← 回網站首頁</a></p>
+<h1>用戶資料後台儀表板</h1>
+<p>用戶在網站登記的資料會進入 Google Forms 後台。把後台匯出的 CSV 貼上或上傳到這裡，儀表板會自動做 KPI、圖表與交叉分析；資料只在你的瀏覽器處理，不會上傳到其他地方。</p>
+<a class="btn" href="https://docs.google.com/forms/d/1euKBvZ35L0zF1ApuQlh00pPTP4FF6xOv_1gyGu7iiGg/edit" target="_blank" rel="noopener">開啟 Google Forms 後台（回覆）</a>
+<button class="btn secondary" onclick="loadDemo()">載入示範資料看儀表板效果</button>
+
+<div class="panel">
+<h3>匯入用戶資料</h3>
+<p class="meta">步驟：後台「回覆」→ 連結 Google 試算表 → 檔案 → 下載 → CSV。然後上傳檔案，或把 CSV 內容貼到下方。</p>
+<input type="file" id="csvFile" accept=".csv,text/csv" style="font-size:1rem;padding:10px 0">
+<textarea id="csvText" placeholder="或把 CSV 內容貼在這裡（第一列是欄位名稱）"></textarea>
+<button class="btn" onclick="importText()">匯入並產生儀表板</button>
+<span id="status" style="font-weight:700;color:#0b7285"></span>
+</div>
+
+<div class="kpis" id="kpis"></div>
+<div class="dash">
+<div class="panel"><h3>依旅遊天數分析</h3><div id="byDays"></div></div>
+<div class="panel"><h3>依預算等級分析</h3><div id="byBudget"></div></div>
+<div class="panel"><h3>依人數分析</h3><div id="byPeople"></div></div>
+<div class="panel"><h3>熱門景點排行（行程提及次數）</h3><div id="bySpot"></div></div>
+</div>
+<div class="panel">
+<h3>交叉分析表：天數 × 預算等級（數字＝用戶數）</h3>
+<div class="scroll" id="cross"></div>
+</div>
+<div class="panel">
+<h3>用戶資料明細</h3>
+<input type="text" id="search" placeholder="搜尋姓名、Email、手機、景點…" oninput="renderTable()">
+<div class="scroll" style="margin-top:14px"><table id="userTable"></table></div>
+</div>
+</main>
+<script>
+const SPOT_NAMES=["台北101","九份","日月潭","阿里山","太魯閣","墾丁","安平","清水斷崖"];
+let users=[];
+function parseCSV(text){
+ const rows=[];let row=[],cell="",q=false;
+ for(let i=0;i<text.length;i++){const c=text[i];
+  if(q){if(c=='"'){if(text[i+1]=='"'){cell+='"';i++}else q=false}else cell+=c}
+  else if(c=='"')q=true;
+  else if(c==","){row.push(cell);cell=""}
+  else if(c=="\n"||c=="\r"){if(c=="\r"&&text[i+1]=="\n")i++;row.push(cell);cell="";if(row.some(x=>x.trim()))rows.push(row);row=[]}
+  else cell+=c;
+ }
+ row.push(cell);if(row.some(x=>x.trim()))rows.push(row);
+ if(rows.length<2)return[];
+ const head=rows[0].map(h=>h.trim());
+ const find=(keys)=>head.findIndex(h=>keys.some(k=>h.includes(k)));
+ const idx={time:find(["時間","Timestamp"]),name:find(["姓名"]),email:find(["Email","電子郵件"]),phone:find(["手機","電話"]),trip:find(["景點","行程"]),days:find(["天數"]),people:find(["人數"]),budget:find(["預算"]),note:find(["備註","需求"])};
+ return rows.slice(1).map(r=>({time:r[idx.time]||"",name:r[idx.name]||"",email:r[idx.email]||"",phone:r[idx.phone]||"",trip:r[idx.trip]||"",days:(r[idx.days]||"").replace(/[^0-9]/g,"")||"?",people:parseInt(r[idx.people])||1,budget:r[idx.budget]||"未填",note:r[idx.note]||""}));
+}
+function countBy(key){
+ const m={};users.forEach(u=>{const k=typeof key==="function"?key(u):u[key];m[k]=(m[k]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1]);
+}
+function bars(el,rows,orange){
+ const max=Math.max(1,...rows.map(r=>r[1]));
+ document.getElementById(el).innerHTML=rows.length?rows.map(r=>`<div class="bar-row"><span>${r[0]}</span><span class="bar ${orange?'orange':''}"><i style="width:${Math.round(r[1]/max*100)}%"></i></span><span>${r[1]} 人</span></div>`).join(""):"<p class='meta'>尚無資料</p>";
+}
+function render(){
+ const totalPeople=users.reduce((a,u)=>a+u.people,0);
+ const avgDays=users.length?(users.reduce((a,u)=>a+(parseInt(u.days)||0),0)/users.length).toFixed(1):0;
+ document.getElementById("kpis").innerHTML=[
+  [users.length,"登記用戶"],[totalPeople,"總旅遊人數"],[avgDays+" 天","平均天數"],
+  [new Set(users.map(u=>u.email).filter(Boolean)).size,"不重複 Email"],
+  [users.filter(u=>u.phone).length,"留手機用戶"]
+ ].map(x=>`<div class="kpi"><b>${x[0]}</b>${x[1]}</div>`).join("");
+ bars("byDays",countBy(u=>u.days+"天"));
+ bars("byBudget",countBy("budget"),true);
+ bars("byPeople",countBy(u=>u.people+"人"));
+ bars("bySpot",SPOT_NAMES.map(n=>[n,users.filter(u=>u.trip.includes(n)).length]).filter(r=>r[1]).sort((a,b)=>b[1]-a[1]),true);
+ const daysList=["1","2","3","4","5"],budgets=["經濟型","舒適型","豪華型"];
+ document.getElementById("cross").innerHTML=`<table><tr><th class="c">天數＼預算</th>${budgets.map(b=>`<th class="c">${b}</th>`).join("")}<th class="c">合計</th></tr>
+ ${daysList.map(d=>`<tr><th class="c">${d}天</th>${budgets.map(b=>{const n=users.filter(u=>u.days===d&&u.budget.includes(b)).length;return `<td class="${n?'hot':'c'}">${n||"—"}</td>`}).join("")}<td class="c"><b>${users.filter(u=>u.days===d).length}</b></td></tr>`).join("")}
+ <tr><th class="c">合計</th>${budgets.map(b=>`<td class="c"><b>${users.filter(u=>u.budget.includes(b)).length}</b></td>`).join("")}<td class="c"><b>${users.length}</b></td></tr></table>`;
+ renderTable();
+}
+function renderTable(){
+ const q=(document.getElementById("search").value||"").trim();
+ const list=users.filter(u=>!q||JSON.stringify(u).includes(q));
+ document.getElementById("userTable").innerHTML=`<tr><th>時間</th><th>姓名</th><th>Email</th><th>手機</th><th>行程</th><th class="c">天數</th><th class="c">人數</th><th>預算</th><th>備註</th></tr>`+
+ (list.length?list.map(u=>`<tr><td>${u.time}</td><td>${u.name}</td><td>${u.email}</td><td>${u.phone}</td><td>${u.trip}</td><td class="c">${u.days}</td><td class="c">${u.people}</td><td>${u.budget}</td><td>${u.note}</td></tr>`).join(""):`<tr><td colspan="9" class="meta">尚無用戶資料，先匯入 CSV 或載入示範資料。</td></tr>`);
+}
+function importText(){
+ users=parseCSV(document.getElementById("csvText").value);
+ document.getElementById("status").textContent=users.length?`已匯入 ${users.length} 位用戶 ✓`:"讀不到資料，請確認 CSV 格式";
+ render();
+}
+document.getElementById("csvFile").addEventListener("change",e=>{
+ const f=e.target.files[0];if(!f)return;
+ f.text().then(t=>{document.getElementById("csvText").value=t;importText()});
+});
+function loadDemo(){
+ users=[
+  {time:"示範",name:"王小明",email:"ming@example.com",phone:"0912-000-001",trip:"台北101 → 九份",days:"2",people:2,budget:"舒適型",note:""},
+  {time:"示範",name:"李小華",email:"hua@example.com",phone:"0912-000-002",trip:"日月潭 → 阿里山",days:"3",people:4,budget:"經濟型",note:"親子"},
+  {time:"示範",name:"陳大文",email:"wen@example.com",phone:"",trip:"太魯閣 → 清水斷崖",days:"3",people:2,budget:"舒適型",note:""},
+  {time:"示範",name:"林美玉",email:"yu@example.com",phone:"0912-000-004",trip:"墾丁 → 安平",days:"4",people:3,budget:"豪華型",note:"蜜月"},
+  {time:"示範",name:"張志豪",email:"hao@example.com",phone:"0912-000-005",trip:"台北101 → 日月潭 → 阿里山",days:"5",people:2,budget:"舒適型",note:""}
+ ];
+ document.getElementById("status").textContent="目前顯示示範資料（非真實用戶）";
+ render();
+}
+render();
+</script>
+</body>
+</html>
